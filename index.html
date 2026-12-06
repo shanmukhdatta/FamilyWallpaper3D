@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Family Memories — 3D Glass Carousel</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #14101c;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+      user-select: none;
+    }
+    #mosaic-bg {
+      position: fixed;
+      inset: -2%;
+      width: 104%;
+      height: 104%;
+      background-size: cover;
+      background-position: center;
+      filter: blur(2px) saturate(1.08);
+      transform: scale(1.02);
+      transition: transform 0.25s ease-out;
+      z-index: 0;
+    }
+    #mosaic-tint {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 45%, rgba(25, 16, 36, 0.18) 0%, rgba(12, 8, 20, 0.48) 100%);
+      z-index: 1;
+      pointer-events: none;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+    }
+    #hud {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(20, 18, 32, 0.55);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+      color: rgba(255, 255, 255, 0.94);
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      z-index: 10;
+    }
+    #hud.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #hud button {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #fff;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: background 0.2s;
+    }
+    #hud button:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+    #hud input[type="range"] {
+      width: 84px;
+      accent-color: #f6c478;
+    }
+  </style>
+</head>
+<body>
+  <div id="mosaic-bg"></div>
+  <div id="mosaic-tint"></div>
+
+  <div id="hud">
+    <button id="togglePlay">Pause</button>
+    <label style="display:flex;align-items:center;gap:6px;">
+      Speed
+      <input id="speedSlider" type="range" min="0" max="2.5" step="0.1" value="0.6" />
+    </label>
+    <button id="resetFocus" style="display:none;">Back to Carousel</button>
+    <span style="opacity:0.7;">Press H to hide</span>
+  </div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="photos.js"></script>
+  <script>
+    (function () {
+      const photos = window.FAMILY_PHOTOS || [];
+      if (!photos.length) return;
+
+      // Apply the 18-photo cropped mosaic as the full-screen background
+      const mosaicBg = document.getElementById("mosaic-bg");
+      if (window.FAMILY_BACKGROUND) {
+        mosaicBg.style.backgroundImage = "url('" + window.FAMILY_BACKGROUND + "')";
+      } else {
+        mosaicBg.style.backgroundImage = "url('background_mosaic.jpg')";
+      }
+
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(
+        46,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        150
+      );
+      camera.position.set(0, 0.6, 17.5);
+
+      // alpha: true lets the full-screen family photo mosaic show cleanly behind the 3D glass cards
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
+      renderer.setClearColor(0x000000, 0);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+      document.body.appendChild(renderer.domElement);
+
+      // --- 1. Lighting for Liquid Glass Highlights ---
+      const ambientLight = new THREE.AmbientLight(0xfff2e6, 0.95);
+      scene.add(ambientLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffe6c7, 1.5);
+      keyLight.position.set(8, 12, 14);
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x9bd0ff, 1.0);
+      rimLight.position.set(-10, -4, 8);
+      scene.add(rimLight);
+
+      // --- 2. Warm Golden Bokeh Particles ---
+      const particleCount = 220;
+      const pPositions = new Float32Array(particleCount * 3);
+      const pSizes = new Float32Array(particleCount);
+      const pPhases = new Float32Array(particleCount);
+
+      for (let i = 0; i < particleCount; i++) {
+        pPositions[i * 3] = (Math.random() - 0.5) * 32;
+        pPositions[i * 3 + 1] = (Math.random() - 0.5) * 16;
+        pPositions[i * 3 + 2] = (Math.random() - 0.5) * 22 - 1;
+        pSizes[i] = 8 + Math.random() * 24;
+        pPhases[i] = Math.random() * Math.PI * 2;
+      }
+
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute("position", new THREE.BufferAttribute(pPositions, 3));
+      pGeo.setAttribute("aSize", new THREE.BufferAttribute(pSizes, 1));
+      pGeo.setAttribute("aPhase", new THREE.BufferAttribute(pPhases, 1));
+
+      const pMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uPixelRatio: { value: renderer.getPixelRatio() },
+        },
+        vertexShader: `
+          attribute float aSize;
+          attribute float aPhase;
+          uniform float uTime;
+          uniform float uPixelRatio;
+          varying float vAlpha;
+          void main() {
+            vec3 pos = position;
+            pos.y += sin(uTime * 0.35 + aPhase) * 0.45;
+            pos.x += cos(uTime * 0.25 + aPhase * 1.3) * 0.35;
+            vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+            gl_PointSize = aSize * uPixelRatio * (16.0 / max(-mvPosition.z, 2.0));
+            gl_Position = projectionMatrix * mvPosition;
+            vAlpha = 0.20 + 0.25 * (0.5 + 0.5 * sin(uTime * 0.8 + aPhase));
+          }
+        `,
+        fragmentShader: `
+          varying float vAlpha;
+          void main() {
+            float d = length(gl_PointCoord - 0.5) * 2.0;
+            if (d > 1.0) discard;
+            float glow = pow(1.0 - d, 2.2);
+            vec3 gold = mix(vec3(1.0, 0.82, 0.52), vec3(1.0, 0.96, 0.88), glow);
+            gl_FragColor = vec4(gold, glow * vAlpha);
+          }
+        `,
+      });
+      scene.add(new THREE.Points(pGeo, pMat));
+
+      // --- 3. Rounded Rectangle & Texture Helpers ---
+      function createRoundedRectShape(w, h, r) {
+        const s = new THREE.Shape();
+        const hw = w / 2, hh = h / 2;
+        const rad = Math.min(r, hw * 0.45, hh * 0.45);
+        s.moveTo(-hw + rad, -hh);
+        s.lineTo(hw - rad, -hh);
+        s.quadraticCurveTo(hw, -hh, hw, -hh + rad);
+        s.lineTo(hw, hh - rad);
+        s.quadraticCurveTo(hw, hh, hw - rad, hh);
+        s.lineTo(-hw + rad, hh);
+        s.quadraticCurveTo(-hw, hh, -hw, hh - rad);
+        s.lineTo(-hw, -hh + rad);
+        s.quadraticCurveTo(-hw, -hh, -hw + rad, -hh);
+        return s;
+      }
+
+      function createRoundedPlaneGeo(w, h, r) {
+        const shape = createRoundedRectShape(w, h, r);
+        const geo = new THREE.ShapeGeometry(shape, 16);
+        const pos = geo.attributes.position;
+        const uvs = new Float32Array(pos.count * 2);
+        for (let i = 0; i < pos.count; i++) {
+          uvs[i * 2] = (pos.getX(i) + w / 2) / w;
+          uvs[i * 2 + 1] = (pos.getY(i) + h / 2) / h;
+        }
+        geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+        return geo;
+      }
+
+      function loadEmbeddedTexture(src) {
+        const img = new Image();
+        const tex = new THREE.Texture(img);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.anisotropy = 4;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        img.onload = function () {
+          tex.needsUpdate = true;
+        };
+        img.src = src;
+        return tex;
+      }
+
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.28,
+        roughness: 0.14,
+        metalness: 0.05,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.06,
+        reflectivity: 0.95,
+        side: THREE.DoubleSide,
+      });
+
+      const rimBorderMat = new THREE.MeshBasicMaterial({
+        color: 0xfff0db,
+        transparent: true,
+        opacity: 0.48,
+        side: THREE.DoubleSide,
+      });
+
+      // --- 4. Build 3D Glass Carousel Cards for All 18 Photos ---
+      const carouselGroup = new THREE.Group();
+      scene.add(carouselGroup);
+
+      const cards = [];
+      const total = photos.length;
+      const ring1Count = Math.ceil(total * 0.56);
+      const ring2Count = total - ring1Count;
+
+      photos.forEach((item, idx) => {
+        const group = new THREE.Group();
+
+        const aspect = item.aspect || 1.5;
+        let photoW, photoH;
+        if (aspect >= 1) {
+          photoW = Math.min(3.35, 2.25 * Math.sqrt(aspect));
+          photoH = photoW / aspect;
+        } else {
+          photoH = 2.7;
+          photoW = photoH * aspect;
+        }
+
+        const pad = 0.22;
+        const frameW = photoW + pad * 2;
+        const frameH = photoH + pad * 2;
+
+        // Beveled frosted-glass frame
+        const glassShape = createRoundedRectShape(frameW, frameH, 0.18);
+        const glassGeo = new THREE.ExtrudeGeometry(glassShape, {
+          depth: 0.08,
+          bevelEnabled: true,
+          bevelThickness: 0.025,
+          bevelSize: 0.025,
+          bevelSegments: 3,
+        });
+        glassGeo.center();
+        group.add(new THREE.Mesh(glassGeo, glassMat));
+
+        // Luminous edge border on front & back
+        const borderShape = createRoundedRectShape(frameW + 0.03, frameH + 0.03, 0.19);
+        const hole = createRoundedRectShape(frameW - 0.01, frameH - 0.01, 0.17);
+        borderShape.holes.push(hole);
+        const borderGeo = new THREE.ShapeGeometry(borderShape, 12);
+
+        const borderFront = new THREE.Mesh(borderGeo, rimBorderMat);
+        borderFront.position.z = 0.072;
+        group.add(borderFront);
+
+        const borderBack = new THREE.Mesh(borderGeo, rimBorderMat);
+        borderBack.position.z = -0.072;
+        borderBack.rotation.y = Math.PI;
+        group.add(borderBack);
+
+        // Crisp photo plane (embedded base64 dataUri -> zero WebGL CORS black textures)
+        const photoGeo = createRoundedPlaneGeo(photoW, photoH, 0.11);
+        const tex = loadEmbeddedTexture(item.dataUri || item.file);
+
+        const photoMat = new THREE.MeshBasicMaterial({
+          map: tex,
+          side: THREE.FrontSide,
+        });
+
+        const photoFront = new THREE.Mesh(photoGeo, photoMat);
+        photoFront.position.z = 0.076;
+        photoFront.userData = { cardIndex: idx };
+        group.add(photoFront);
+
+        const photoBack = new THREE.Mesh(photoGeo, photoMat);
+        photoBack.position.z = -0.076;
+        photoBack.rotation.y = Math.PI;
+        photoBack.userData = { cardIndex: idx };
+        group.add(photoBack);
+
+        const isRing1 = idx < ring1Count;
+        const localIdx = isRing1 ? idx : idx - ring1Count;
+        const countInRing = isRing1 ? ring1Count : ring2Count;
+        const angle = (localIdx / countInRing) * Math.PI * 2 + (isRing1 ? 0 : 0.35);
+        const radius = isRing1 ? 9.2 : 6.4;
+        const baseY = isRing1 ? -1.15 : 1.75;
+
+        group.userData = {
+          index: idx,
+          isRing1,
+          baseAngle: angle,
+          radius,
+          baseY,
+          phase: idx * 0.9,
+          bobAmp: 0.22 + (idx % 3) * 0.06,
+        };
+
+        // Tag all meshes in the card group so clicking anywhere on the frame or photo works
+        group.traverse((child) => {
+          if (child.isMesh) {
+            child.userData.cardIndex = idx;
+          }
+        });
+
+        carouselGroup.add(group);
+        cards.push(group);
+      });
+
+      // --- 5. Mouse Parallax & Click-to-Focus ---
+      const mouse = new THREE.Vector2(0, 0);
+      const targetMouse = new THREE.Vector2(0, 0);
+      let focusedIndex = -1;
+
+      window.addEventListener("mousemove", (e) => {
+        targetMouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+        targetMouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      });
+
+      const raycaster = new THREE.Raycaster();
+      const resetBtn = document.getElementById("resetFocus");
+
+      window.addEventListener("click", (e) => {
+        if (e.target.closest("#hud")) return;
+        const clickMouse = new THREE.Vector2(
+          (e.clientX / window.innerWidth) * 2 - 1,
+          -(e.clientY / window.innerHeight) * 2 + 1
+        );
+        raycaster.setFromCamera(clickMouse, camera);
+        const hits = raycaster.intersectObjects(carouselGroup.children, true);
+        if (hits.length > 0) {
+          const hitObj = hits.find((h) => h.object.userData && h.object.userData.cardIndex !== undefined);
+          if (hitObj) {
+            const idx = hitObj.object.userData.cardIndex;
+            if (focusedIndex === idx) {
+              // Clicking the focused picture again releases it and resumes orbit
+              focusedIndex = -1;
+              isPlaying = true;
+              togglePlayBtn.textContent = "Pause";
+              resetBtn.style.display = "none";
+            } else {
+              // Clicking a picture brings it to front and pauses the carousel
+              focusedIndex = idx;
+              isPlaying = false;
+              togglePlayBtn.textContent = "Play";
+              resetBtn.style.display = "inline-block";
+            }
+          }
+        } else if (focusedIndex >= 0) {
+          focusedIndex = -1;
+          isPlaying = true;
+          togglePlayBtn.textContent = "Pause";
+          resetBtn.style.display = "none";
+        }
+      });
+
+      resetBtn.addEventListener("click", () => {
+        focusedIndex = -1;
+        isPlaying = true;
+        togglePlayBtn.textContent = "Pause";
+        resetBtn.style.display = "none";
+      });
+
+      // --- 6. HUD Controls ---
+      const hud = document.getElementById("hud");
+      const togglePlayBtn = document.getElementById("togglePlay");
+      const speedSlider = document.getElementById("speedSlider");
+      let isPlaying = true;
+      let orbitSpeed = parseFloat(speedSlider.value);
+
+      window.wallpaperAPI = {
+        togglePlay: function () {
+          isPlaying = !isPlaying;
+          togglePlayBtn.textContent = isPlaying ? "Pause" : "Play";
+          return isPlaying;
+        },
+        setHudVisible: function (visible) {
+          hud.classList.toggle("visible", !!visible);
+        }
+      };
+
+      if (new URLSearchParams(window.location.search).get("controls") === "1") {
+        hud.classList.add("visible");
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key.toLowerCase() === "h") {
+          hud.classList.toggle("visible");
+        } else if (e.code === "Space" || e.key === " ") {
+          e.preventDefault();
+          isPlaying = !isPlaying;
+          togglePlayBtn.textContent = isPlaying ? "Pause" : "Play";
+        } else if (e.key === "Escape" && focusedIndex >= 0) {
+          focusedIndex = -1;
+          isPlaying = true;
+          togglePlayBtn.textContent = "Pause";
+          resetBtn.style.display = "none";
+        }
+      });
+
+      togglePlayBtn.addEventListener("click", () => {
+        isPlaying = !isPlaying;
+        togglePlayBtn.textContent = isPlaying ? "Pause" : "Play";
+      });
+
+      speedSlider.addEventListener("input", (e) => {
+        orbitSpeed = parseFloat(e.target.value);
+      });
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // --- 7. Animation Loop ---
+      const clock = new THREE.Clock();
+      let simTime = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        if (isPlaying) {
+          simTime += dt;
+        }
+
+        pMat.uniforms.uTime.value = simTime;
+
+        mouse.lerp(targetMouse, 0.045);
+
+        // Subtle parallax shift on background mosaic too
+        mosaicBg.style.transform = `scale(1.03) translate(${(-mouse.x * 1.2).toFixed(2)}%, ${(mouse.y * 1.0).toFixed(2)}%)`;
+
+        const targetCamX = mouse.x * 1.35;
+        const targetCamY = 0.55 + mouse.y * 0.75;
+        camera.position.x += (targetCamX - camera.position.x) * 0.05;
+        camera.position.y += (targetCamY - camera.position.y) * 0.05;
+        camera.lookAt(0, 0.15, 0);
+
+        cards.forEach((card) => {
+          const d = card.userData;
+          if (focusedIndex === d.index) {
+            const targetPos = new THREE.Vector3(0, 0.25, 11.4);
+            card.position.lerp(targetPos, 0.08);
+            card.rotation.x += (0 - card.rotation.x) * 0.08;
+            card.rotation.y += (mouse.x * 0.15 - card.rotation.y) * 0.08;
+            card.rotation.z += (0 - card.rotation.z) * 0.08;
+            card.scale.lerp(new THREE.Vector3(1.35, 1.35, 1.35), 0.08);
+          } else {
+            const dir = d.isRing1 ? 1 : -0.75;
+            const theta = d.baseAngle + simTime * 0.12 * orbitSpeed * dir;
+            const r = d.radius + Math.sin(simTime * 0.4 + d.phase) * 0.28;
+            const tx = Math.sin(theta) * r;
+            const tz = Math.cos(theta) * r;
+            const ty = d.baseY + Math.sin(simTime * 0.65 + d.phase) * d.bobAmp;
+
+            card.position.lerp(new THREE.Vector3(tx, ty, tz), 0.08);
+            card.scale.lerp(new THREE.Vector3(1, 1, 1), 0.08);
+
+            const targetRotY = theta * 0.85 + Math.sin(simTime * 0.3 + d.phase) * 0.06;
+            card.rotation.y += (targetRotY - card.rotation.y) * 0.08;
+            card.rotation.x += (Math.sin(simTime * 0.5 + d.phase) * 0.04 - card.rotation.x) * 0.08;
+            card.rotation.z += (Math.cos(simTime * 0.4 + d.phase) * 0.025 - card.rotation.z) * 0.08;
+          }
+        });
+
+        renderer.render(scene, camera);
+      }
+
+      animate();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+[
+  {
+    "file": "photos/photo_01.jpg",
+    "original": "IMG-20250630-WA0014.jpg",
+    "width": 1280,
+    "height": 720,
+    "aspect": 1.7778
+  },
+  {
+    "file": "photos/photo_02.jpg",
+    "original": "IMG-20250630-WA0033.jpg",
+    "width": 1280,
+    "height": 720,
+    "aspect": 1.7778
+  },
+  {
+    "file": "photos/photo_03.jpg",
+    "original": "IMG-20250702-WA0031.jpg",
+    "width": 1280,
+    "height": 720,
+    "aspect": 1.7778
+  },
+  {
+    "file": "photos/photo_04.jpg",
+    "original": "IMG20200513101442.jpg",
+    "width": 960,
+    "height": 1280,
+    "aspect": 0.75
+  },
+  {
+    "file": "photos/photo_05.jpg",
+    "original": "IMG20220610072236.jpg",
+    "width": 1280,
+    "height": 577,
+    "aspect": 2.2184
+  },
+  {
+    "file": "photos/photo_06.jpg",
+    "original": "IMG20220624171613.jpg",
+    "width": 1280,
+    "height": 577,
+    "aspect": 2.2184
+  },
+  {
+    "file": "photos/photo_07.jpg",
+    "original": "IMG20220820124229.jpg",
+    "width": 1280,
+    "height": 577,
+    "aspect": 2.2184
+  },
+  {
+    "file": "photos/photo_08.jpg",
+    "original": "IMG20240813205759.jpg",
+    "width": 1280,
+    "height": 571,
+    "aspect": 2.2417
+  },
+  {
+    "file": "photos/photo_09.jpg",
+    "original": "IMG20250107120629.jpg",
+    "width": 1280,
+    "height": 571,
+    "aspect": 2.2417
+  },
+  {
+    "file": "photos/photo_10.jpg",
+    "original": "IMG_20200118_132559.jpg",
+    "width": 1280,
+    "height": 640,
+    "aspect": 2.0
+  },
+  {
+    "file": "photos/photo_11.jpg",
+    "original": "IMG_20210307_171233.jpg",
+    "width": 1280,
+    "height": 576,
+    "aspect": 2.2222
+  },
+  {
+    "file": "photos/photo_12.jpg",
+    "original": "IMG_20220609_191240.jpg",
+    "width": 1280,
+    "height": 576,
+    "aspect": 2.2222
+  },
+  {
+    "file": "photos/photo_13.jpg",
+    "original": "IMG_20241226_102053.jpg",
+    "width": 1279,
+    "height": 831,
+    "aspect": 1.5391
+  },
+  {
+    "file": "photos/photo_14.jpg",
+    "original": "Screenshot_2020-10-08-08-59-36-55.jpg",
+    "width": 1080,
+    "height": 801,
+    "aspect": 1.3483
+  },
+  {
+    "file": "photos/photo_15.jpg",
+    "original": "Screenshot_2021-10-18-15-51-30-65_965bbf4d18d205f782c6b8409c5773a4.jpg",
+    "width": 1080,
+    "height": 804,
+    "aspect": 1.3433
+  },
+  {
+    "file": "photos/photo_16.jpg",
+    "original": "Screenshot_2022-09-29-17-01-12-48_99c04817c0de5652397fc8b56c3b3817.jpg",
+    "width": 1080,
+    "height": 738,
+    "aspect": 1.4634
+  },
+  {
+    "file": "photos/photo_17.jpg",
+    "original": "Screenshot_2022-09-29-17-17-24-22_99c04817c0de5652397fc8b56c3b3817.jpg",
+    "width": 1080,
+    "height": 722,
+    "aspect": 1.4958
+  },
+  {
+    "file": "photos/photo_18.jpg",
+    "original": "_DSC7042.JPG",
+    "width": 1280,
+    "height": 855,
+    "aspect": 1.4971
+  }
+]
